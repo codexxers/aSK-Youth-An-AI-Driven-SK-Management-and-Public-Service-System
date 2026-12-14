@@ -3350,7 +3350,9 @@ function SuggestionsModule({ authHeaders, authUser, onNavigate, sidebarOpen, onT
                     </span>
                   </div>
                   <p className="text-slate-900 dark:text-slate-100 text-base sm:text-lg font-medium mb-3 leading-relaxed">{s.content}</p>
-                  <p className="text-sm sm:text-base font-mono text-slate-500 dark:text-slate-400 mb-2">— {s.submitter_name} ({s.submitter_role})</p>
+                  <p className="text-sm sm:text-base font-mono text-slate-500 dark:text-slate-400 mb-2">
+                    — {s.submitter_name}{s.submitter_role && s.submitter_name?.trim().toLowerCase() !== s.submitter_role.trim().toLowerCase() ? ` (${s.submitter_role})` : ''}
+                  </p>
 
                   {s.admin_response && (
                     <div className="bg-blue-50/70 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded-xl p-3.5 mt-3">
@@ -3397,21 +3399,35 @@ const getDynamicGreeting = (user) => {
   const hour = new Date().getHours();
   const timeOfDay = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening';
   const role = user?.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'Guest';
+  const GENERIC_NAMES = new Set(['youth member', 'guest', 'youth', 'anonymous', 'member']);
   let firstName = '';
   try {
-    const rawName = user?.full_name || user?.identity || user?.name || user?.alias || user?.username || '';
-    if (!rawName || rawName === 'Youth Member' || rawName === 'guest') {
+    let rawName = (user?.full_name || user?.identity || user?.name || user?.alias || user?.username || '').trim();
+    if (!rawName || GENERIC_NAMES.has(rawName.toLowerCase())) {
       const stored = sessionStorage.getItem('askyouth_user') || localStorage.getItem('askyouth_user');
       if (stored) {
         const parsed = JSON.parse(stored);
-        const storedName = parsed?.full_name || parsed?.identity || parsed?.name || '';
-        firstName = storedName.trim().split(' ')[0] || '';
+        rawName = (parsed?.full_name || parsed?.identity || parsed?.name || '').trim();
       }
-    } else {
-      firstName = rawName.trim().split(' ')[0] || '';
+    }
+    if (rawName && !GENERIC_NAMES.has(rawName.toLowerCase())) {
+      const parts = rawName.split(/\s+/).filter(Boolean);
+      if (parts.length > 0) {
+        if (parts[0].toLowerCase() === role.toLowerCase()) {
+          // Avoid "Youth Youth" / "Admin Admin" — use second token only if meaningful
+          const next = parts[1] || '';
+          if (next && !GENERIC_NAMES.has(next.toLowerCase()) && next.toLowerCase() !== 'user') {
+            firstName = next;
+          }
+        } else {
+          firstName = parts[0];
+        }
+      }
     }
   } catch (e) { }
-  const greetingName = firstName ? `${role} ${firstName}` : role;
+  const greetingName = firstName && firstName.toLowerCase() !== role.toLowerCase()
+    ? `${role} ${firstName}`
+    : role;
   return `aSK//YOUTH.AI Initialized. Good ${timeOfDay}, ${greetingName}. How may I assist you today?`;
 };
 
@@ -3453,8 +3469,23 @@ function App() {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && parsed.length > 0) {
-          setThreads(parsed);
-          setActiveThreadId(parsed[0].id);
+          // Clean any cached duplicate role-name greetings (e.g. "Youth Youth") from localStorage
+          const cleaned = parsed.map(t => {
+            if (!Array.isArray(t.messages) || t.messages.length === 0) return t;
+            const first = t.messages[0];
+            if (first?.role === 'assistant' && typeof first.content === 'string') {
+              const dedupedContent = first.content.replace(
+                /^(aSK\/\/YOUTH\.AI Initialized\. Good (?:Morning|Afternoon|Evening), )(\S+) \2(\. How may I assist you today\?)$/i,
+                '$1$2$3'
+              );
+              if (dedupedContent !== first.content) {
+                return { ...t, messages: [{ ...first, content: dedupedContent }, ...t.messages.slice(1)] };
+              }
+            }
+            return t;
+          });
+          setThreads(cleaned);
+          setActiveThreadId(cleaned[0].id);
           return;
         }
       }
@@ -4256,9 +4287,7 @@ function App() {
                 <div className={`w-2 h-2 rounded-full shrink-0 ${ROLE_COLORS[authUser?.role] || 'bg-slate-400'}`} />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-display font-bold text-slate-900 dark:text-slate-100 truncate">
-                    {authUser?.role === 'committee'
-                      ? `${authUser?.full_name} / ${getCommitteeLabel(authUser?.committee)}`
-                      : authUser?.full_name}
+                    {authUser?.full_name}
                   </p>
                   <p className="text-[10px] text-blue-600 dark:text-cyan-400 font-display font-bold tracking-wider">
                     {authUser?.role === 'committee'

@@ -400,6 +400,21 @@ async function listBucketSnapshots() {
 }
 
 /**
+ * readCheckpointedDbBuffer — flushes any pending SQLite WAL frames into the
+ * main .db file before reading bytes for a Supabase Storage snapshot.
+ */
+function readCheckpointedDbBuffer(targetPath = path.join(__dirname, 'data', 'events.db')) {
+    try {
+        if (typeof db !== 'undefined' && db?.open) {
+            db.pragma('wal_checkpoint(TRUNCATE)');
+        }
+    } catch (cpErr) {
+        console.warn('[Snapshot] WAL checkpoint skipped:', cpErr.message);
+    }
+    return fs.readFileSync(targetPath);
+}
+
+/**
  * pushSnapshotToSupabase — uploads current events.db to Supabase Storage.
  * Keeps the SNAPSHOT_KEEP most recent SNAPSHOT_FILE_PREFIX files; safety
  * snapshots (pre-restore-safety-*) are intentionally excluded from cleanup.
@@ -411,7 +426,7 @@ async function pushSnapshotToSupabase() {
     if (!fs.existsSync(dbPath)) return;
 
     try {
-        const fileBuffer = fs.readFileSync(dbPath);
+        const fileBuffer = readCheckpointedDbBuffer(dbPath);
         await uploadSnapshotBuffer(SNAPSHOT_FILE_PREFIX, fileBuffer);
 
         // Rolling cleanup: prune routine snapshots beyond SNAPSHOT_KEEP newest.
@@ -1089,6 +1104,14 @@ try {
     console.error('[aSK Youth] CRITICAL: Committee migration failed:', migErr.message);
 }
 
+// Shared permanent user deletion helper — preserves attendee names in historical event_logs before unlinking user_id
+function permanentlyDeleteUser(userObj) {
+    db.prepare("UPDATE event_logs SET first_name = COALESCE(first_name, ?), last_name = COALESCE(last_name, '') WHERE user_id = ?")
+      .run(userObj.full_name || 'Deleted User', userObj.id);
+    db.prepare('UPDATE event_logs SET user_id = NULL WHERE user_id = ?').run(userObj.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(userObj.id);
+}
+
 // Seed default users if empty
 const userCount = db.prepare('SELECT COUNT(*) as c FROM users').get();
 if (userCount.c === 0) {
@@ -1096,10 +1119,11 @@ if (userCount.c === 0) {
     const insertUser = db.prepare('INSERT INTO users (username, full_name, role, committee, password_hash, status) VALUES (?, ?, ?, ?, ?, ?)');
     insertUser.run('sysadmin', 'System Administrator', 'admin', null, bcrypt.hashSync('admin2025', salt), 'active');
     insertUser.run('chairman', 'SK Chairperson', 'chairman', null, bcrypt.hashSync('chairman2025', salt), 'active');
-    insertUser.run('committee_user', 'SK Committee Member', 'committee', null, bcrypt.hashSync('committee2025', salt), 'active');
     insertUser.run('youth', 'Juan Dela Cruz', 'youth', null, bcrypt.hashSync('youth2025', salt), 'active');
-    console.log('[aSK Youth] Default users seeded (committee role, no officer).');
+    console.log('[aSK Youth] Default users seeded (no officer role).');
 }
+
+let bootUsersMutated = false;
 
 // Rename legacy root 'admin' username to 'sysadmin' if not yet migrated
 try {
@@ -1108,10 +1132,79 @@ try {
     if (legacyAdmin && !hasSysadmin) {
         db.prepare("UPDATE users SET username = 'sysadmin', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(legacyAdmin.id);
         console.log('[aSK Youth] Migrated root admin username to sysadmin.');
-        scheduleSnapshot();
+        bootUsersMutated = true;
     }
 } catch (migErr) {
     console.warn('[aSK Youth] Root admin rename migration skipped:', migErr.message);
+}
+
+// Lightweight idempotent sync: remove abandoned officer* / legacy test accounts & ensure 10 committees + secretary exist
+const PROVISIONED_ACCOUNTS = [
+    { username: 'secretary',   full_name: 'Jade Quilar',       role: 'secretary', committee: null },
+    { username: 'healthcomm',  full_name: 'Clarisse Mendoza',  role: 'committee', committee: 'health' },
+    { username: 'educomm',     full_name: 'Paolo Evangelista', role: 'committee', committee: 'education' },
+    { username: 'econcomm',    full_name: 'Katrina Bautista',  role: 'committee', committee: 'economic' },
+    { username: 'socialcomm',  full_name: 'Camille Soriano',   role: 'committee', committee: 'social' },
+    { username: 'peacecomm',   full_name: 'Rafael Pangilinan', role: 'committee', committee: 'peacebuilding' },
+    { username: 'govcomm',     full_name: 'Lorenzo Navarro',   role: 'committee', committee: 'governance' },
+    { username: 'citizencomm', full_name: 'Andrea Dizon',      role: 'committee', committee: 'citizenship' },
+    { username: 'envcomm',     full_name: 'Miguel Pascual',    role: 'committee', committee: 'environment' },
+    { username: 'globalcomm',  full_name: 'Bianca Tolentino',  role: 'committee', committee: 'global' },
+    { username: 'agricomm',    full_name: 'Gabriel Aquino',    role: 'committee', committee: 'agriculture' },
+];
+const LEGACY_TEST_USERNAMES = new Set([
+    'secretaryjade', 'test_health_comm', 'committee_user',
+    'socialcommittee', 'ecocommittee', 'educationcommittee',
+    'mobicomm', 'envicomm', 'committeewong'
+]);
+
+try {
+    const syncTx = db.transaction(() => {
+        let removedCount = 0;
+        let createdCount = 0;
+
+        // 1. Remove abandoned officer accounts and old test placeholders
+        const allUsers = db.prepare('SELECT id, username, full_name, role FROM users').all();
+        for (const u of allUsers) {
+            if (['sysadmin', 'admin', 'chairman'].includes(u.username)) continue;
+            const uname = (u.username || '').toLowerCase();
+            const fname = (u.full_name || '').toLowerCase();
+            const isOfficer = uname.includes('officer') || fname.includes('officer') || u.role === 'officer';
+            const isLegacyPlaceholder = LEGACY_TEST_USERNAMES.has(uname) || (u.role === 'committee' && fname.startsWith('test '));
+            if (isOfficer || isLegacyPlaceholder) {
+                permanentlyDeleteUser(u);
+                removedCount++;
+            }
+        }
+
+        // 2. Provision missing secretary + 10 committee accounts (never overwrite existing live edits)
+        let salt = null;
+        const insertStmt = db.prepare('INSERT INTO users (username, full_name, role, committee, password_hash, status) VALUES (?, ?, ?, ?, ?, ?)');
+        for (const acct of PROVISIONED_ACCOUNTS) {
+            const existsByUsername = db.prepare('SELECT id FROM users WHERE username = ?').get(acct.username);
+            if (existsByUsername) continue;
+            if (acct.role === 'secretary') {
+                const activeSec = db.prepare("SELECT id FROM users WHERE role = 'secretary' AND status = 'active'").get();
+                if (activeSec) continue;
+            }
+            if (!salt) salt = bcrypt.genSaltSync(10);
+            const hash = bcrypt.hashSync(`${acct.username}04`, salt);
+            insertStmt.run(acct.username, acct.full_name, acct.role, acct.committee, hash, 'active');
+            createdCount++;
+        }
+
+        if (removedCount > 0 || createdCount > 0) {
+            console.log(`[aSK Youth] Account sync complete: removed ${removedCount} abandoned/test account(s), provisioned ${createdCount} committee/secretary account(s).`);
+            bootUsersMutated = true;
+        }
+    });
+    syncTx();
+} catch (syncErr) {
+    console.warn('[aSK Youth] Committee/Secretary boot sync skipped:', syncErr.message);
+}
+
+if (bootUsersMutated) {
+    await pushSnapshotToSupabase();
 }
 
 // Seed default suggestions if empty or sparse
@@ -1791,14 +1884,8 @@ app.delete('/api/users/:id', verifyAdmin, (req, res) => {
         }
 
         if (isPermanent) {
-            // Preserve attendee display names on any historical event_logs rows before unlinking user_id
-            const deleteTx = db.transaction((userId, fallbackName) => {
-                db.prepare("UPDATE event_logs SET first_name = COALESCE(first_name, ?), last_name = COALESCE(last_name, '') WHERE user_id = ?")
-                  .run(fallbackName || 'Deleted User', userId);
-                db.prepare('UPDATE event_logs SET user_id = NULL WHERE user_id = ?').run(userId);
-                db.prepare('DELETE FROM users WHERE id = ?').run(userId);
-            });
-            deleteTx(targetUser.id, targetUser.full_name);
+            const deleteTx = db.transaction((u) => permanentlyDeleteUser(u));
+            deleteTx(targetUser);
             clearFailedAttempts(targetUser.username);
             writeLog(actor, actorRole, 'permanent_delete_user', targetUser.username, `Permanently deleted user account (${targetUser.full_name})`, ip);
             res.json({ success: true, permanent: true });
@@ -3819,7 +3906,7 @@ app.post('/api/admin/backup-db', async (req, res) => {
     if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY)
         return res.status(503).json({ error: 'Supabase not configured — cannot backup remotely.' });
     try {
-        const fileBuffer = fs.readFileSync(DB_PATH);
+        const fileBuffer = readCheckpointedDbBuffer(DB_PATH);
         const filename   = await uploadSnapshotBuffer(SNAPSHOT_FILE_PREFIX, fileBuffer);
         const actor = req.headers['x-actor'] || 'Admin';
         writeLog(actor, role, 'backup_db', filename, `On-demand snapshot pushed to Supabase (${fileBuffer.length} bytes)`, req.ip);
@@ -3928,7 +4015,7 @@ app.post('/api/admin/restore-backup', async (req, res) => {
 
         // Step 2 — Safety snapshot: push current live state before any changes
         console.log('[Restore] Taking pre-restore safety snapshot...');
-        const currentBuffer = fs.readFileSync(DB_PATH);
+        const currentBuffer = readCheckpointedDbBuffer(DB_PATH);
         const safetyFilename = await uploadSnapshotBuffer('pre-restore-safety-', currentBuffer);
         console.log(`[Restore] Safety snapshot: ${safetyFilename}`);
 

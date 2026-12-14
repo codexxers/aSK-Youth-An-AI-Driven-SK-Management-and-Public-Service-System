@@ -1068,10 +1068,21 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
   // Dedicated Event Feedback workspace state
   const [feedbackEventId, setFeedbackEventId] = useState(null);
   const [feedbackSearch, setFeedbackSearch] = useState('');
+  const [feedbackCommitteeFilter, setFeedbackCommitteeFilter] = useState(
+    authUser?.role === 'committee' ? (authUser?.committee || '') : ''
+  );
   const moduleScrollRef = useRef(null);
 
-  const openEventFeedback = (eventId) => {
-    setFeedbackEventId(eventId);
+  useEffect(() => {
+    setFeedbackCommitteeFilter(authUser?.role === 'committee' ? (authUser?.committee || '') : '');
+  }, [authUser?.role, authUser?.committee]);
+
+  const openEventFeedback = (ev) => {
+    const evComm = ev.committee || 'general';
+    if (feedbackCommitteeFilter && feedbackCommitteeFilter !== evComm) {
+      setFeedbackCommitteeFilter(evComm);
+    }
+    setFeedbackEventId(ev.id);
     setMainTab('feedback');
     moduleScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1394,7 +1405,7 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
                               )}
                               {/* Forward button — opens dedicated Event Feedback tab for this event */}
                               <button
-                                onClick={() => openEventFeedback(ev.id)}
+                                onClick={() => openEventFeedback(ev)}
                                 className="px-2.5 py-1 text-[10px] uppercase font-bold whitespace-nowrap rounded-lg border cursor-pointer transition-colors bg-cyan-50 dark:bg-cyan-900/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-700"
                               >
                                 Event Feedback
@@ -1421,7 +1432,9 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
 
         {/* ==================== EVENT FEEDBACK TAB (Option A: Master–Detail Workspace) ==================== */}
         {mainTab === 'feedback' && (() => {
+          const isCommUser = authUser?.role === 'committee';
           const feedbackEvents = events.filter(ev => {
+            if (feedbackCommitteeFilter && (ev.committee || 'general') !== feedbackCommitteeFilter) return false;
             if (!feedbackSearch.trim()) return true;
             const q = feedbackSearch.toLowerCase();
             return (
@@ -1430,25 +1443,60 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
               (ev.location || '').toLowerCase().includes(q)
             );
           });
-          const selectedFeedbackEvent = events.find(e => e.id === feedbackEventId) || feedbackEvents[0] || null;
+          const selectedFeedbackEvent = feedbackEvents.find(e => e.id === feedbackEventId) || feedbackEvents[0] || null;
           const fmtDate = (d) => d ? new Date(d + 'T00:00:00+08:00').toLocaleDateString('en-US', { timeZone: 'Asia/Singapore', month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+          const activeFilterLabel = feedbackCommitteeFilter ? getCommitteeLabel(feedbackCommitteeFilter) : '';
 
           return (
             <div className="space-y-4">
-              {/* Top Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* Top Bar + Committee Scope Filter */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-xl sm:text-2xl font-display font-black text-slate-900 dark:text-slate-100">Event Feedback</h2>
                   <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                     Review participant comments, respond to suggestions, and moderate discussions per event
                   </p>
                 </div>
-                <button
-                  onClick={() => setMainTab('events')}
-                  className="self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  ← Back to Events
-                </button>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="feedback-committee-filter" className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      Committee Scope:
+                    </label>
+                    <div className="min-w-[210px] flex-1 sm:flex-none">
+                      {isCommUser ? (
+                        <select
+                          id="feedback-committee-filter"
+                          value={feedbackCommitteeFilter}
+                          onChange={e => setFeedbackCommitteeFilter(e.target.value)}
+                          className="w-full bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 focus:border-blue-600 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none shadow-sm cursor-pointer"
+                        >
+                          {authUser?.committee && (
+                            <option value={authUser.committee}>{getCommitteeLabel(authUser.committee)} (My Committee)</option>
+                          )}
+                          <option value="general">General (Barangay-Wide)</option>
+                          <option value="">All Scoped Events</option>
+                        </select>
+                      ) : (
+                        <CommitteeSelect
+                          id="feedback-committee-filter"
+                          apiBase={API_BASE}
+                          includeGeneral={true}
+                          includeUnassigned={['admin', 'chairman'].includes(authUser?.role)}
+                          placeholder="All Committees"
+                          value={feedbackCommitteeFilter}
+                          onChange={e => setFeedbackCommitteeFilter(e.target.value)}
+                          className="!text-xs !py-2 !bg-white dark:!bg-slate-800"
+                        />
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setMainTab('events')}
+                    className="px-3.5 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    ← Back to Events
+                  </button>
+                </div>
               </div>
 
               {eventsLoading && events.length === 0 ? (
@@ -1463,39 +1511,41 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
               ) : (
                 <>
                   {/* Mobile Event Switcher */}
-                  <div className="lg:hidden space-y-2">
-                    <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Select Event ({events.length})
-                    </label>
-                    <select
-                      value={selectedFeedbackEvent?.id || ''}
-                      onChange={e => setFeedbackEventId(Number(e.target.value))}
-                      className="w-full bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 shadow-sm"
-                    >
-                      {events.map(ev => (
-                        <option key={ev.id} value={ev.id}>
-                          {ev.title} ({fmtDate(ev.date)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  {feedbackEvents.length > 0 && (
+                    <div className="lg:hidden space-y-2">
+                      <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Select Event ({feedbackEvents.length})
+                      </label>
+                      <select
+                        value={selectedFeedbackEvent?.id || ''}
+                        onChange={e => setFeedbackEventId(Number(e.target.value))}
+                        className="w-full bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 shadow-sm"
+                      >
+                        {feedbackEvents.map(ev => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.title} ({fmtDate(ev.date)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   {/* Master–Detail Grid */}
                   <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
                     {/* Left Event Rail (Desktop) */}
                     <aside className="hidden lg:flex flex-col bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm overflow-hidden lg:sticky lg:top-20 max-h-[calc(100vh-8rem)]">
                       <div className="p-3.5 border-b border-slate-200 dark:border-slate-700 space-y-2.5 bg-slate-50/70 dark:bg-slate-900/50 shrink-0">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-display font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-display font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 truncate">
                             Events ({feedbackEvents.length})
                           </span>
-                          {feedbackSearch && (
+                          {(feedbackSearch || feedbackCommitteeFilter) && (
                             <button
                               type="button"
-                              onClick={() => setFeedbackSearch('')}
-                              className="text-[10px] font-mono text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              onClick={() => { setFeedbackSearch(''); setFeedbackCommitteeFilter(''); }}
+                              className="text-[10px] font-mono text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
                             >
-                              Clear
+                              Show All
                             </button>
                           )}
                         </div>
@@ -1510,7 +1560,18 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
 
                       <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/70">
                         {feedbackEvents.length === 0 ? (
-                          <p className="p-5 text-xs font-mono text-slate-400 dark:text-slate-500 text-center">No matching events.</p>
+                          <div className="p-5 text-center space-y-2">
+                            <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                              No events match {activeFilterLabel ? `${activeFilterLabel}` : 'your search'}.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => { setFeedbackCommitteeFilter(''); setFeedbackSearch(''); }}
+                              className="text-xs font-display font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              View All Available Events
+                            </button>
+                          </div>
                         ) : (
                           feedbackEvents.map(ev => {
                             const isSelected = selectedFeedbackEvent?.id === ev.id;
@@ -1543,7 +1604,7 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
                     </aside>
 
                     {/* Right Focused Feedback Workspace */}
-                    {selectedFeedbackEvent && (
+                    {selectedFeedbackEvent ? (
                       <section className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm overflow-hidden">
                         <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
                           <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
@@ -1574,6 +1635,40 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
                           authHeaders={authHeaders}
                           authUser={authUser}
                         />
+                      </section>
+                    ) : (
+                      <section className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm p-8 sm:p-10 text-center space-y-3">
+                        <div className="mx-auto w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center text-slate-500 dark:text-slate-300">
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                          </svg>
+                        </div>
+                        <h3 className="text-base sm:text-lg font-display font-bold text-slate-900 dark:text-slate-100">
+                          {activeFilterLabel
+                            ? `No events for ${activeFilterLabel} right now`
+                            : 'No events match your current filter'}
+                        </h3>
+                        <p className="text-xs sm:text-sm font-mono text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                          There are currently no events on display under the selected Committee Scope. Choose another committee from the filter above, or view all available events.
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => { setFeedbackCommitteeFilter(''); setFeedbackSearch(''); }}
+                            className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-colors cursor-pointer"
+                          >
+                            Show All Available Events
+                          </button>
+                          {feedbackSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setFeedbackSearch('')}
+                              className="px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-600 transition-colors cursor-pointer"
+                            >
+                              Clear Search
+                            </button>
+                          )}
+                        </div>
                       </section>
                     )}
                   </div>

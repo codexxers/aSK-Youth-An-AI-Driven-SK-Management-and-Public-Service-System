@@ -2123,7 +2123,7 @@ app.post('/api/events', verifyElevated, (req, res) => {
         location || '', organizer || '', status || 'upcoming', requirements || '', contact || '',
         parseInt(attendees) || 0, parseInt(male_count) || 0, parseInt(female_count) || 0,
         staff_count != null && staff_count !== '' ? parseInt(staff_count) : null,
-        parseFloat(budget_allotted) || 0
+        canWriteBudget(req.authUser) ? (parseFloat(budget_allotted) || 0) : 0
     );
     const actor = req.authUser.full_name || 'Admin';
     const role  = req.authUser.role || 'admin';
@@ -2551,6 +2551,11 @@ app.post('/api/events/parse-document', upload.single('file'), async (req, res) =
                     // Continue with keyword-only results
                 }
             }
+        }
+
+        if (!canReadBudget(req.authUser)) {
+            delete merged.budget_allotted;
+            delete source.budget_allotted;
         }
 
         res.json({

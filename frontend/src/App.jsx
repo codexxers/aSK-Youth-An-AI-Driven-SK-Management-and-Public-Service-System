@@ -956,18 +956,22 @@ function EventFeedbackPanel({ eventId, authHeaders, authUser }) {
   const replies = (parentId) => comments.filter(c => c.parent_id === parentId);
 
   return (
-    <div className="border-t border-slate-100 dark:border-slate-700 mt-2 pt-3 px-4 pb-4">
-      <p className="text-xs font-display font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-3">
-        💬 Event Feedback ({comments.length})
-      </p>
-      {loading && <p className="text-xs text-slate-400 dark:text-slate-500 font-mono">Loading…</p>}
+    <div className="p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-2 mb-4">
+        <p className="text-xs font-display font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+          Comments &amp; Feedback ({comments.length})
+        </p>
+      </div>
+      {loading && <p className="text-xs text-slate-400 dark:text-slate-500 font-mono py-4">Loading feedback…</p>}
       {!loading && topLevel.length === 0 && (
-        <p className="text-xs text-slate-400 dark:text-slate-500 italic font-mono mb-3">No feedback yet.</p>
+        <p className="text-xs text-slate-400 dark:text-slate-500 italic font-mono mb-4 py-3 px-4 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-700/70">
+          No feedback yet. Be the first to leave a comment or suggestion below.
+        </p>
       )}
-      <div className="space-y-2 mb-3">
+      <div className="space-y-3 mb-5">
         {topLevel.map(c => (
-          <div key={c.id} className="bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl p-3">
-            <div className="flex items-center gap-2 mb-1">
+          <div key={c.id} className="bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-xl p-3.5">
+            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <span className="text-xs font-display font-bold text-slate-800 dark:text-slate-100">{c.author_label || c.author_name}</span>
               <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold uppercase ${c.kind === 'suggestion' ? 'bg-cyan-100 dark:bg-cyan-900/40 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-700' : 'bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700'}`}>
                 {c.kind}
@@ -978,19 +982,19 @@ function EventFeedbackPanel({ eventId, authHeaders, authUser }) {
               {isElevated && (
                 <button
                   onClick={() => handleHide(c.id)}
-                  className="ml-auto text-[9px] text-red-400 hover:text-red-600 dark:hover:text-red-300 font-bold uppercase cursor-pointer"
+                  className="ml-auto text-[10px] text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 font-bold uppercase cursor-pointer"
                   title="Hide this feedback"
                 >Hide</button>
               )}
             </div>
-            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{c.content}</p>
+            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed max-w-[70ch]">{c.content}</p>
             {replies(c.id).map(r => (
-              <div key={r.id} className="ml-4 mt-2 pl-3 border-l-2 border-blue-200 dark:border-blue-600 bg-white dark:bg-slate-800 rounded-lg p-2">
+              <div key={r.id} className="ml-4 mt-2.5 pl-3 border-l border-blue-300 dark:border-blue-600 bg-white dark:bg-slate-800 rounded-lg p-2.5">
                 <div className="flex items-center gap-1.5 mb-0.5">
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{r.author_label || r.author_name}</span>
                   {r.is_official === 1 && <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 font-bold">Official</span>}
                   {isElevated && (
-                    <button onClick={() => handleHide(r.id)} className="ml-auto text-[9px] text-red-400 hover:text-red-600 dark:hover:text-red-300 font-bold uppercase cursor-pointer">Hide</button>
+                    <button onClick={() => handleHide(r.id)} className="ml-auto text-[10px] text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 font-bold uppercase cursor-pointer">Hide</button>
                   )}
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300">{r.content}</p>
@@ -1000,47 +1004,49 @@ function EventFeedbackPanel({ eventId, authHeaders, authUser }) {
         ))}
       </div>
       {/* Post feedback form — available to any logged-in user */}
-      <form onSubmit={handlePost} className="space-y-2">
-        <div className="flex gap-2">
+      <form onSubmit={handlePost} className="space-y-2.5 pt-4 border-t border-slate-200 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row gap-2">
           <input
             type="text"
             placeholder={authUser?.full_name || 'Your name (optional)'}
             value={form.display_name}
             onChange={e => setForm(f => ({ ...f, display_name: e.target.value }))}
-            className="flex-1 border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-blue-400 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-400"
+            className="flex-1 border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-blue-500 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-400"
           />
           <select
             value={form.kind}
             onChange={e => setForm(f => ({ ...f, kind: e.target.value }))}
-            className="border border-slate-200 dark:border-slate-600 rounded-lg px-2 py-1.5 text-xs font-mono focus:outline-none focus:border-blue-400 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100"
+            className="border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-blue-500 bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100"
           >
             <option value="comment">Comment</option>
             <option value="suggestion">Suggestion</option>
           </select>
         </div>
         <textarea
-          rows={2}
+          rows={3}
           placeholder="Write a comment or suggestion…"
           value={form.content}
           onChange={e => setForm(f => ({ ...f, content: e.target.value }))}
-          className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-blue-400 resize-none bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-400"
+          className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-blue-500 resize-none bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-400"
         />
         {error && <p className="text-xs text-red-500 dark:text-red-400 font-mono">{error}</p>}
         {success && <p className="text-xs text-emerald-600 dark:text-emerald-400 font-mono">{success}</p>}
-        <button
-          type="submit"
-          disabled={posting}
-          className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-display font-bold uppercase tracking-wider rounded-lg transition-colors cursor-pointer"
-        >
-          {posting ? 'Posting…' : 'Post Feedback'}
-        </button>
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={posting}
+            className="px-5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-display font-bold uppercase tracking-wider rounded-xl transition-colors cursor-pointer shadow-sm"
+          >
+            {posting ? 'Posting…' : 'Post Feedback'}
+          </button>
+        </div>
       </form>
     </div>
   );
 }
 
 function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSidebar, setCurrentView }) {
-  const [mainTab, setMainTab] = useState('dashboard'); // 'dashboard' | 'events'
+  const [mainTab, setMainTab] = useState('dashboard'); // 'dashboard' | 'events' | 'feedback'
   const [chartType, setChartType] = useState('event');
   const [showGender, setShowGender] = useState(false);
   const [showStaff, setShowStaff] = useState(false);
@@ -1059,8 +1065,16 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
   const [qrEvent, setQrEvent] = useState(null);
   const [logEvent, setLogEvent] = useState(null);
   const [qrRefreshHash, setQrRefreshHash] = useState(Date.now());
-  // Feedback panel: stores the event id whose feedback is expanded, or null
+  // Dedicated Event Feedback workspace state
   const [feedbackEventId, setFeedbackEventId] = useState(null);
+  const [feedbackSearch, setFeedbackSearch] = useState('');
+  const moduleScrollRef = useRef(null);
+
+  const openEventFeedback = (eventId) => {
+    setFeedbackEventId(eventId);
+    setMainTab('feedback');
+    moduleScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleRefreshQR = async (eventId) => {
     const adminToken = prompt('Enter Admin Creation Token to authorize QR refresh:');
@@ -1108,7 +1122,12 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
   };
 
   useEffect(() => { fetchChart(chartType, showGender, showStaff); }, [chartType, showGender, showStaff]);
-  useEffect(() => { if (mainTab === 'events') fetchEvents(); }, [mainTab, filterCat, filterStatus]);
+  useEffect(() => { if (mainTab === 'events' || mainTab === 'feedback') fetchEvents(); }, [mainTab, filterCat, filterStatus]);
+  useEffect(() => {
+    if (mainTab === 'feedback' && events.length > 0 && (!feedbackEventId || !events.some(e => e.id === feedbackEventId))) {
+      setFeedbackEventId(events[0].id);
+    }
+  }, [mainTab, events, feedbackEventId]);
 
   const handleToggleStatus = async (ev) => {
     const newStatus = ev.status === 'upcoming' ? 'active' : ev.status === 'active' ? 'completed' : 'upcoming';
@@ -1154,7 +1173,7 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
   const fmtBudget = (v) => (v != null && v !== '') ? `₱${Number(v).toLocaleString()}` : '';
 
   return (
-    <div className="flex flex-col h-full bg-transparent overflow-y-auto relative text-slate-900 dark:text-slate-100">
+    <div ref={moduleScrollRef} className="flex flex-col h-full bg-transparent overflow-y-auto relative text-slate-900 dark:text-slate-100">
       {/* Header */}
       <div className="shrink-0 border-b border-slate-200/80 dark:border-slate-700 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md flex flex-wrap items-center px-4 sm:px-6 py-3 gap-x-4 gap-y-2 min-h-[4rem] sticky top-0 z-30 justify-between">
         <div className="flex items-center gap-3 min-w-0">
@@ -1172,16 +1191,20 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
           <span className="text-base sm:text-lg font-display font-black tracking-wider text-slate-900 dark:text-slate-100 truncate">📅 EVENTS &amp; ATTENDANCE</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {['dashboard', 'events'].map(t => (
+          {[
+            { id: 'dashboard', label: '📊 Dashboard' },
+            { id: 'events', label: '📋 Events' },
+            { id: 'feedback', label: 'Event Feedback' },
+          ].map(tab => (
             <button
-              key={t}
-              onClick={() => setMainTab(t)}
-              className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider transition-all cursor-pointer ${mainTab === t
+              key={tab.id}
+              onClick={() => setMainTab(tab.id)}
+              className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer ${mainTab === tab.id
                 ? 'bg-slate-900 dark:bg-slate-200 text-white dark:text-slate-900 shadow-md'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
-              {t === 'dashboard' ? '📊 Dashboard' : '📋 Events'}
+              {tab.label}
             </button>
           ))}
         </div>
@@ -1369,12 +1392,12 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
                               {['admin', 'chairman', 'secretary', 'committee'].includes(authUser?.role) && (
                                 <button onClick={() => setLogEvent(ev)} className="px-2.5 py-1 bg-blue-50 dark:bg-blue-900/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 text-[10px] uppercase font-bold rounded-lg border border-blue-200 dark:border-blue-700 cursor-pointer transition-colors">Event log</button>
                               )}
-                              {/* Feedback button — available to all logged-in users */}
+                              {/* Forward button — opens dedicated Event Feedback tab for this event */}
                               <button
-                                onClick={() => setFeedbackEventId(feedbackEventId === ev.id ? null : ev.id)}
-                                className={`px-2.5 py-1 text-[10px] uppercase font-bold rounded-lg border cursor-pointer transition-colors ${feedbackEventId === ev.id ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-cyan-50 dark:bg-cyan-900/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-700'}`}
+                                onClick={() => openEventFeedback(ev.id)}
+                                className="px-2.5 py-1 text-[10px] uppercase font-bold whitespace-nowrap rounded-lg border cursor-pointer transition-colors bg-cyan-50 dark:bg-cyan-900/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-700"
                               >
-                                💬 Feedback
+                                Event Feedback
                               </button>
                               {canMutate && (
                                 <button onClick={() => setDeleteId(ev.id)} className="px-2.5 py-1 bg-red-50 dark:bg-red-900/40 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-600 dark:text-red-300 text-[10px] uppercase font-bold rounded-lg border border-red-200 dark:border-red-700 cursor-pointer transition-colors">Delete</button>
@@ -1394,28 +1417,171 @@ function EventsAnalyticsModule({ authHeaders, authUser, sidebarOpen, onToggleSid
               </tbody>
             </table>
           </div>
-
-          {/* Inline feedback panel — renders below table for the selected event */}
-          {feedbackEventId && (
-            <div className="mt-4 bg-white dark:bg-slate-800 border-2 border-cyan-200 dark:border-cyan-700 rounded-2xl shadow-sm overflow-hidden">
-              <div className="flex items-center justify-between px-4 pt-3">
-                <span className="text-xs font-display font-bold uppercase tracking-widest text-cyan-700 dark:text-cyan-300">
-                  Event Feedback — {filteredEvents.find(e => e.id === feedbackEventId)?.title || ''}
-                </span>
-                <button
-                  onClick={() => setFeedbackEventId(null)}
-                  className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer text-sm font-bold"
-                  title="Close feedback"
-                >✕</button>
-              </div>
-              <EventFeedbackPanel
-                eventId={feedbackEventId}
-                authHeaders={authHeaders}
-                authUser={authUser}
-              />
-            </div>
-          )}
         </>)}
+
+        {/* ==================== EVENT FEEDBACK TAB (Option A: Master–Detail Workspace) ==================== */}
+        {mainTab === 'feedback' && (() => {
+          const feedbackEvents = events.filter(ev => {
+            if (!feedbackSearch.trim()) return true;
+            const q = feedbackSearch.toLowerCase();
+            return (
+              (ev.title || '').toLowerCase().includes(q) ||
+              (ev.committee || '').toLowerCase().includes(q) ||
+              (ev.location || '').toLowerCase().includes(q)
+            );
+          });
+          const selectedFeedbackEvent = events.find(e => e.id === feedbackEventId) || feedbackEvents[0] || null;
+          const fmtDate = (d) => d ? new Date(d + 'T00:00:00+08:00').toLocaleDateString('en-US', { timeZone: 'Asia/Singapore', month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+
+          return (
+            <div className="space-y-4">
+              {/* Top Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-display font-black text-slate-900 dark:text-slate-100">Event Feedback</h2>
+                  <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                    Review participant comments, respond to suggestions, and moderate discussions per event
+                  </p>
+                </div>
+                <button
+                  onClick={() => setMainTab('events')}
+                  className="self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-display font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  ← Back to Events
+                </button>
+              </div>
+
+              {eventsLoading && events.length === 0 ? (
+                <div className="flex items-center justify-center py-16">
+                  <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : events.length === 0 ? (
+                <div className="bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-10 text-center shadow-sm">
+                  <p className="text-slate-700 dark:text-slate-200 font-display font-bold">No events available yet.</p>
+                  <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">Create an event in the Events tab to collect and manage feedback.</p>
+                </div>
+              ) : (
+                <>
+                  {/* Mobile Event Switcher */}
+                  <div className="lg:hidden space-y-2">
+                    <label className="block text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Select Event ({events.length})
+                    </label>
+                    <select
+                      value={selectedFeedbackEvent?.id || ''}
+                      onChange={e => setFeedbackEventId(Number(e.target.value))}
+                      className="w-full bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-600 shadow-sm"
+                    >
+                      {events.map(ev => (
+                        <option key={ev.id} value={ev.id}>
+                          {ev.title} ({fmtDate(ev.date)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Master–Detail Grid */}
+                  <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
+                    {/* Left Event Rail (Desktop) */}
+                    <aside className="hidden lg:flex flex-col bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm overflow-hidden lg:sticky lg:top-20 max-h-[calc(100vh-8rem)]">
+                      <div className="p-3.5 border-b border-slate-200 dark:border-slate-700 space-y-2.5 bg-slate-50/70 dark:bg-slate-900/50 shrink-0">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-display font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                            Events ({feedbackEvents.length})
+                          </span>
+                          {feedbackSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setFeedbackSearch('')}
+                              className="text-[10px] font-mono text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={feedbackSearch}
+                          onChange={e => setFeedbackSearch(e.target.value)}
+                          placeholder="Search event, committee, location…"
+                          className="w-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-400 focus:outline-none focus:border-blue-500"
+                        />
+                      </div>
+
+                      <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/70">
+                        {feedbackEvents.length === 0 ? (
+                          <p className="p-5 text-xs font-mono text-slate-400 dark:text-slate-500 text-center">No matching events.</p>
+                        ) : (
+                          feedbackEvents.map(ev => {
+                            const isSelected = selectedFeedbackEvent?.id === ev.id;
+                            return (
+                              <button
+                                key={ev.id}
+                                type="button"
+                                onClick={() => setFeedbackEventId(ev.id)}
+                                aria-current={isSelected ? 'true' : undefined}
+                                className={`w-full text-left p-3.5 transition-colors cursor-pointer flex flex-col gap-1.5 ${isSelected
+                                  ? 'bg-blue-50/90 dark:bg-blue-900/35 text-slate-900 dark:text-slate-100'
+                                  : 'hover:bg-slate-50 dark:hover:bg-slate-700/50 text-slate-700 dark:text-slate-300'
+                                  }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className={`text-xs font-display font-bold leading-snug line-clamp-2 ${isSelected ? 'text-blue-800 dark:text-blue-300' : 'text-slate-900 dark:text-slate-100'}`}>
+                                    {ev.title}
+                                  </span>
+                                  <span className={`shrink-0 mt-1 w-2 h-2 rounded-full ${ev.status === 'active' ? 'bg-emerald-500' : ev.status === 'completed' ? 'bg-blue-500' : 'bg-amber-500'}`} title={ev.status} />
+                                </div>
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <CommitteeBadge committee={ev.committee} compact={true} className="text-[10px] py-0 px-1.5" />
+                                  <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">{fmtDate(ev.date)}</span>
+                                </div>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </aside>
+
+                    {/* Right Focused Feedback Workspace */}
+                    {selectedFeedbackEvent && (
+                      <section className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm overflow-hidden">
+                        <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50">
+                          <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <CommitteeBadge committee={selectedFeedbackEvent.committee} compact={false} />
+                              <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider ${selectedFeedbackEvent.status === 'completed'
+                                ? 'bg-emerald-50 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+                                : selectedFeedbackEvent.status === 'active'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-amber-50 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
+                                }`}>
+                                {selectedFeedbackEvent.status === 'completed' ? 'Completed' : selectedFeedbackEvent.status === 'active' ? 'Active' : 'Not Started'}
+                              </span>
+                            </div>
+                          </div>
+                          <h3 className="text-lg sm:text-xl font-display font-black text-slate-900 dark:text-slate-100 leading-snug">
+                            {selectedFeedbackEvent.title}
+                          </h3>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-xs font-mono text-slate-500 dark:text-slate-400">
+                            <span>Date: {fmtDate(selectedFeedbackEvent.date)}</span>
+                            {selectedFeedbackEvent.time && <span>Time: {selectedFeedbackEvent.time}</span>}
+                            {selectedFeedbackEvent.location && <span>Location: {selectedFeedbackEvent.location}</span>}
+                          </div>
+                        </div>
+
+                        <EventFeedbackPanel
+                          eventId={selectedFeedbackEvent.id}
+                          authHeaders={authHeaders}
+                          authUser={authUser}
+                        />
+                      </section>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Modal */}
